@@ -1,0 +1,7 @@
+project_id = "mad_assignment_xiuta"
+
+[functions.sign-in-with-id]
+verify_jwt = false
+
+[functions.invite-account]
+verify_jwt = false
