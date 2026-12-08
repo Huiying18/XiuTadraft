@@ -86,26 +86,25 @@ class XiuTaLogo extends StatelessWidget {
   const XiuTaLogo({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 112,
-      child: Align(
-        child: SizedBox(
-          height: 128,
-          width: 256,
-          child: FittedBox(
-            fit: BoxFit.contain,
-            child: Image.asset(
-              'assets/xiuta_logo.png',
-              semanticLabel: 'XiuTa',
-              width: 1024,
-              height: 1024,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const Center(child: XiuTaPageLogo());
+}
+
+class XiuTaPageLogo extends StatelessWidget {
+  const XiuTaPageLogo({super.key});
+
+  static const width = 96.0;
+  static const height = 44.0;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: Image.asset(
+      'assets/xiuta_logo_login.png',
+      fit: BoxFit.contain,
+      semanticLabel: 'XiuTa',
+    ),
+  );
 }
 
 class PasswordField extends StatefulWidget {

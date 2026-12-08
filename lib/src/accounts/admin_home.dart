@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app_colors.dart';
+import 'account_widgets.dart';
 import 'account_service.dart';
 import 'admin_accounts.dart';
 import 'profile_page.dart';
@@ -309,26 +310,32 @@ class _AdminHeader extends StatelessWidget {
   const _AdminHeader({required this.onProfile});
   final VoidCallback onProfile;
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      const Expanded(child: Center(child: _AdminLogo())),
-      IconButton(
-        onPressed: onProfile,
-        tooltip: 'Admin profile',
-        icon: const Icon(
-          Icons.account_circle_outlined,
-          color: XiuTaColors.primaryStrong,
+  Widget build(BuildContext context) => SizedBox(
+    height: 48,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        const Center(child: XiuTaPageLogo()),
+        Align(
+          alignment: Alignment.centerRight,
+          child: IconButton(
+            onPressed: onProfile,
+            tooltip: 'Admin profile',
+            icon: const Icon(
+              Icons.account_circle_outlined,
+              color: XiuTaColors.primaryStrong,
+            ),
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
 class _AdminLogo extends StatelessWidget {
   const _AdminLogo();
   @override
-  Widget build(BuildContext context) =>
-      Image.asset('assets/xiuta_logo_login.png', width: 82, height: 40);
+  Widget build(BuildContext context) => const XiuTaPageLogo();
 }
 
 class _MetricCard extends StatelessWidget {
@@ -619,18 +626,25 @@ class _AdminReportsState extends State<_AdminReports> {
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
               child: Column(
                 children: [
-                  Row(
-                    children: [
-                      const Expanded(child: Center(child: _AdminLogo())),
-                      IconButton(
-                        onPressed: widget.onProfile,
-                        tooltip: 'Admin profile',
-                        icon: const Icon(
-                          Icons.account_circle_outlined,
-                          color: XiuTaColors.primaryStrong,
+                  SizedBox(
+                    height: 48,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        const Center(child: XiuTaPageLogo()),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: IconButton(
+                            onPressed: widget.onProfile,
+                            tooltip: 'Admin profile',
+                            icon: const Icon(
+                              Icons.account_circle_outlined,
+                              color: XiuTaColors.primaryStrong,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Row(
@@ -1057,18 +1071,25 @@ class _AdminFacilityManagementState extends State<_AdminFacilityManagement> {
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
           child: Column(
             children: [
-              Row(
-                children: [
-                  const Expanded(child: Center(child: _AdminLogo())),
-                  IconButton(
-                    onPressed: widget.onProfile,
-                    tooltip: 'Admin profile',
-                    icon: const Icon(
-                      Icons.account_circle_outlined,
-                      color: XiuTaColors.primaryStrong,
+              SizedBox(
+                height: 48,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Center(child: XiuTaPageLogo()),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        onPressed: widget.onProfile,
+                        tooltip: 'Admin profile',
+                        icon: const Icon(
+                          Icons.account_circle_outlined,
+                          color: XiuTaColors.primaryStrong,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 4),
               Row(
@@ -1319,7 +1340,13 @@ class _AdminProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: XiuTaColors.background,
-    appBar: AppBar(centerTitle: true, title: const _AdminLogo()),
+    appBar: AppBar(
+      backgroundColor: XiuTaColors.background,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      centerTitle: true,
+      title: const _AdminLogo(),
+    ),
     body: ListView(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
       children: [
