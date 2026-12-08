@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'accounts/account_service.dart';
 import 'accounts/account_widgets.dart';
@@ -23,12 +27,16 @@ class StudentShell extends StatefulWidget {
   State<StudentShell> createState() => _StudentShellState();
 }
 
-class _StudentShellState extends State<StudentShell> {
+class _StudentShellState extends State<StudentShell>
+    with WidgetsBindingObserver {
   late AccountProfile _profile = widget.profile;
   late DraftStore _draftStore;
   late Future<List<Map<String, dynamic>>> _reports;
   late Future<List<Draft>> _drafts;
   int _selectedIndex = 0;
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  bool _syncingReports = false;
 
   @override
   void initState() {
@@ -36,6 +44,22 @@ class _StudentShellState extends State<StudentShell> {
     _draftStore = DraftStore(ownerId: widget.profile.id);
     _reports = _loadReports();
     _drafts = _draftStore.list();
+    WidgetsBinding.instance.addObserver(this);
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen((
+      results,
+    ) {
+      if (results.any((result) => result != ConnectivityResult.none)) {
+        unawaited(_syncPendingReports());
+      }
+    });
+    unawaited(_syncPendingReports());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_syncPendingReports());
+    }
   }
 
   @override
@@ -44,19 +68,109 @@ class _StudentShellState extends State<StudentShell> {
     if (oldWidget.profile.id != widget.profile.id) {
       _draftStore = DraftStore(ownerId: widget.profile.id);
       _drafts = _draftStore.list();
+      _reports = _loadReports();
     }
     _profile = widget.profile;
   }
 
   Future<List<Map<String, dynamic>>> _loadReports() async {
-    final rows = await widget.service.client
-        .from('facility_reports')
-        .select(
-          'id, report_code, description, photo_path, status, created_at, facility_locations(name), facility_rooms(name), facility_categories(name)',
-        )
-        .eq('reporter_id', _profile.id)
-        .order('created_at', ascending: false);
-    return List<Map<String, dynamic>>.from(rows);
+    final store = _draftStore;
+    try {
+      final rows = await widget.service.client
+          .from('facility_reports')
+          .select(
+            'id, client_request_id, report_code, description, photo_path, status, created_at, facility_locations(name), facility_rooms(name), facility_categories(name)',
+          )
+          .eq('reporter_id', _profile.id)
+          .order('created_at', ascending: false);
+      final reports = List<Map<String, dynamic>>.from(rows);
+      try {
+        await store.cacheJson('submitted_reports', reports);
+      } catch (_) {
+        // A live Supabase response remains usable if local storage is unavailable.
+      }
+      return _mergePendingReports(reports, store);
+    } catch (_) {
+      try {
+        final cached = await store.readCachedJson('submitted_reports');
+        final reports = cached is List
+            ? cached
+                  .whereType<Map>()
+                  .map((row) => Map<String, dynamic>.from(row))
+                  .toList()
+            : <Map<String, dynamic>>[];
+        return _mergePendingReports(reports, store);
+      } catch (_) {
+        return <Map<String, dynamic>>[];
+      }
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _mergePendingReports(
+    List<Map<String, dynamic>> reports,
+    DraftStore store,
+  ) async {
+    try {
+      final pending = await store.queuedReports();
+      final pendingIds = pending.map((report) => report.requestId).toSet();
+      final merged = [
+        ...pending.map((report) => report.toReportMap()),
+        ...reports.where(
+          (report) => !pendingIds.contains(report['client_request_id']),
+        ),
+      ];
+      merged.sort((a, b) {
+        final aDate = DateTime.tryParse(a['created_at'] as String? ?? '');
+        final bDate = DateTime.tryParse(b['created_at'] as String? ?? '');
+        return (bDate ?? DateTime(0)).compareTo(aDate ?? DateTime(0));
+      });
+      return merged;
+    } catch (_) {
+      return reports;
+    }
+  }
+
+  Future<void> _syncPendingReports() async {
+    if (_syncingReports) return;
+    _syncingReports = true;
+    var syncedAny = false;
+    try {
+      final connectivity = await _connectivity.checkConnectivity();
+      if (!connectivity.any((result) => result != ConnectivityResult.none)) {
+        return;
+      }
+      final pending = await _draftStore.queuedReports();
+      for (final report in pending) {
+        try {
+          await widget.service.client.from('facility_reports').insert({
+            'client_request_id': report.requestId,
+            'location_id': report.locationId,
+            'room_id': report.roomId,
+            'category_id': report.categoryId,
+            'description': report.description,
+            'photo_path': null,
+          });
+          await _draftStore.removeQueuedReport(report.requestId);
+          syncedAny = true;
+        } on PostgrestException catch (error) {
+          if (error.code == '23505') {
+            await _draftStore.removeQueuedReport(report.requestId);
+            syncedAny = true;
+          } else {
+            break;
+          }
+        } catch (_) {
+          break;
+        }
+      }
+      if (mounted && syncedAny) {
+        setState(() => _reports = _loadReports());
+      }
+    } catch (_) {
+      // Keep queued reports locally and retry on the next connectivity/resume event.
+    } finally {
+      _syncingReports = false;
+    }
   }
 
   Future<List<Map<String, dynamic>>> _loadNotifications() async {
@@ -73,6 +187,7 @@ class _StudentShellState extends State<StudentShell> {
     setState(() {
       _reports = _loadReports();
     });
+    unawaited(_syncPendingReports());
   }
 
   void _reloadDrafts() {
@@ -107,10 +222,21 @@ class _StudentShellState extends State<StudentShell> {
     if (!mounted) return;
     if (result != null) {
       setState(() {
-        _selectedIndex = result == DraftEditorResult.submitted ? 1 : 3;
+        final wasSubmitted =
+            result == DraftEditorResult.submitted ||
+            result == DraftEditorResult.submittedOffline;
+        _selectedIndex = wasSubmitted ? 1 : 3;
         _drafts = _draftStore.list();
-        if (result == DraftEditorResult.submitted) _reports = _loadReports();
+        if (wasSubmitted) _reports = _loadReports();
       });
+      if (result == DraftEditorResult.submittedOffline) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Saved on this device. It will sync when online.'),
+          ),
+        );
+        unawaited(_syncPendingReports());
+      }
     }
   }
 
@@ -335,6 +461,12 @@ class _StudentShellState extends State<StudentShell> {
   );
 
   Future<void> _showReportDetails(Map<String, dynamic> report) async {
+    if (report['is_offline_pending'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This report is waiting to sync.')),
+      );
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (detailsContext) => _ReportDetailsPage(
@@ -356,6 +488,13 @@ class _StudentShellState extends State<StudentShell> {
         ),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _connectivitySubscription?.cancel();
+    super.dispose();
   }
 }
 
@@ -889,7 +1028,11 @@ class _ReportTile extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        _StatusPill(status: status),
+                        _StatusPill(
+                          status: report['is_offline_pending'] == true
+                              ? 'offline'
+                              : status,
+                        ),
                         const Spacer(),
                         if (date != null)
                           Text(
@@ -954,6 +1097,7 @@ class _StatusPill extends StatelessWidget {
       'completed' => XiuTaColors.completed,
       'in_progress' => XiuTaColors.inProgress,
       'rejected' => XiuTaColors.rejected,
+      'offline' => XiuTaColors.primaryStrong,
       _ => XiuTaColors.pending,
     };
     return Container(
@@ -979,6 +1123,7 @@ String _statusLabel(String status) => switch (status) {
   'completed' => 'Complete',
   'rejected' => 'Rejected',
   'pending' => 'Pending',
+  'offline' => 'Saved offline',
   _ => status.replaceAll('_', ' '),
 };
 
