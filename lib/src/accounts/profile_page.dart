@@ -264,8 +264,15 @@ class _ChangePasswordState extends State<_ChangePassword> {
       Navigator.pop(context);
     } catch (error) {
       if (mounted) {
+        final wrongCurrentPassword =
+            error is AuthException &&
+            (error.code == 'invalid_credentials' ||
+                (error.code == null &&
+                    error.message.toLowerCase() == 'invalid login credentials'));
         setState(
-          () => _error = accountError(error, 'Could not update your password.'),
+          () => _error = wrongCurrentPassword
+              ? 'Please enter correct current password.'
+              : accountError(error, 'Could not update your password.'),
         );
       }
     } finally {
