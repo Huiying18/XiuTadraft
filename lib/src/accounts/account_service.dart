@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../drafts.dart';
+
 class AccountProfile {
   const AccountProfile(this.values);
 
@@ -30,12 +32,33 @@ class AccountService {
   Future<AccountProfile?> currentProfile() async {
     final id = auth.currentUser?.id;
     if (id == null) return null;
-    final row = await client
-        .from('profiles')
-        .select()
-        .eq('id', id)
-        .maybeSingle();
-    return row == null ? null : AccountProfile(row);
+    final local = DraftStore(ownerId: id);
+    try {
+      final row = await client
+          .from('profiles')
+          .select()
+          .eq('id', id)
+          .maybeSingle();
+      if (row == null) return null;
+      try {
+        await local.cacheJson('account_profile', row);
+      } catch (_) {
+        // The account still works online if local storage is unavailable.
+      }
+      return AccountProfile(row);
+    } catch (_) {
+      try {
+        final cached = await local.readCachedJson('account_profile');
+        if (cached is Map) {
+          final profile = AccountProfile(Map<String, dynamic>.from(cached));
+          // Admin operations must always validate against Supabase.
+          if (!profile.isAdmin) return profile;
+        }
+      } catch (_) {
+        // Report the original profile-load error below.
+      }
+      rethrow;
+    }
   }
 
   Future<void> signIn(String identifier, String password) async {
@@ -102,6 +125,7 @@ class AccountService {
           .eq('id', id)
           .select('id')
           .single();
+      await _updateCachedProfile(id, fields);
     } on PostgrestException catch (error) {
       final missingFullName =
           error.code == '42703' ||
@@ -119,6 +143,25 @@ class AccountService {
           .eq('id', id)
           .select('id')
           .single();
+      await _updateCachedProfile(id, fields);
+    }
+  }
+
+  Future<void> _updateCachedProfile(
+    String id,
+    Map<String, dynamic> fields,
+  ) async {
+    try {
+      final local = DraftStore(ownerId: id);
+      final cached = await local.readCachedJson('account_profile');
+      if (cached is Map) {
+        await local.cacheJson('account_profile', {
+          ...Map<String, dynamic>.from(cached),
+          ...fields,
+        });
+      }
+    } catch (_) {
+      // Profile updates are already stored remotely.
     }
   }
 

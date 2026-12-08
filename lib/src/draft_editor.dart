@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -8,7 +9,7 @@ import 'accounts/account_service.dart';
 import 'drafts.dart';
 import 'app_colors.dart';
 
-enum DraftEditorResult { saved, submitted }
+enum DraftEditorResult { saved, submitted, submittedOffline }
 
 class DraftEditor extends StatefulWidget {
   const DraftEditor({
@@ -52,10 +53,13 @@ class _DraftEditorState extends State<DraftEditor> {
   Future<void> _loadOptions() async {
     final service = widget.service;
     if (service == null) {
-      setState(() {
-        _loadingOptions = false;
-        _optionsError = 'Report options require a Supabase connection.';
-      });
+      final cached = await _loadCachedOptions();
+      if (!cached && mounted) {
+        setState(() {
+          _loadingOptions = false;
+          _optionsError = 'Report options require a Supabase connection.';
+        });
+      }
       return;
     }
     setState(() {
@@ -81,6 +85,15 @@ class _DraftEditorState extends State<DraftEditor> {
             .order('name'),
       ]);
       if (!mounted) return;
+      try {
+        await widget.store.cacheJson('facility_options', {
+          'locations': values[0],
+          'rooms': values[1],
+          'categories': values[2],
+        });
+      } catch (_) {
+        // Keep online report creation available when SQLite cannot be reached.
+      }
       setState(() {
         _locations = List<Map<String, dynamic>>.from(values[0]);
         _rooms = List<Map<String, dynamic>>.from(values[1]);
@@ -89,10 +102,45 @@ class _DraftEditorState extends State<DraftEditor> {
       });
     } catch (_) {
       if (!mounted) return;
+      final cached = await _loadCachedOptions();
+      if (!cached && mounted) {
+        setState(() {
+          _loadingOptions = false;
+          _optionsError = 'Could not load venues, classes, and categories.';
+        });
+      }
+    }
+  }
+
+  Future<bool> _loadCachedOptions() async {
+    try {
+      final cached = await widget.store.readCachedJson('facility_options');
+      if (cached is! Map || !mounted) return false;
+      final locations = cached['locations'];
+      final rooms = cached['rooms'];
+      final categories = cached['categories'];
+      if (locations is! List || rooms is! List || categories is! List) {
+        return false;
+      }
       setState(() {
+        _locations = locations
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+        _rooms = rooms
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+        _categories = categories
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
         _loadingOptions = false;
-        _optionsError = 'Could not load venues, classes, and categories.';
+        _optionsError = null;
       });
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -209,15 +257,57 @@ class _DraftEditorState extends State<DraftEditor> {
       return;
     }
     setState(() => _saving = true);
+    final report = OfflineReport(
+      requestId: _newRequestId(),
+      locationId: locationId,
+      roomId: roomId,
+      categoryId: categoryId,
+      locationName: _building,
+      roomName: _room,
+      categoryName: _category,
+      description: _description.text.trim(),
+      createdAt: DateTime.now().toUtc().toIso8601String(),
+    );
+    try {
+      await widget.store.queueReport(report);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save this report on the device.'),
+        ),
+      );
+      return;
+    }
+    var hasNetwork = true;
+    try {
+      final connectivity = await Connectivity().checkConnectivity();
+      hasNetwork = connectivity.any(
+        (result) => result != ConnectivityResult.none,
+      );
+    } catch (_) {
+      // Try Supabase directly if the platform connectivity check is unavailable.
+    }
+    if (!hasNetwork) {
+      if (widget.draft?.id != null) {
+        try {
+          await widget.store.delete(widget.draft!.id!);
+        } catch (_) {}
+      }
+      if (mounted) Navigator.pop(context, DraftEditorResult.submittedOffline);
+      return;
+    }
     try {
       await service.client.from('facility_reports').insert({
-        'client_request_id': _newRequestId(),
+        'client_request_id': report.requestId,
         'location_id': locationId,
         'room_id': roomId,
         'category_id': categoryId,
         'description': _description.text.trim(),
         'photo_path': null,
       });
+      await widget.store.removeQueuedReport(report.requestId);
       if (widget.draft?.id != null) {
         try {
           await widget.store.delete(widget.draft!.id!);
@@ -227,6 +317,16 @@ class _DraftEditorState extends State<DraftEditor> {
       }
       if (mounted) Navigator.pop(context, DraftEditorResult.submitted);
     } on PostgrestException catch (error) {
+      if (error.code == '23505') {
+        try {
+          await widget.store.removeQueuedReport(report.requestId);
+        } catch (_) {}
+        if (mounted) Navigator.pop(context, DraftEditorResult.submitted);
+        return;
+      }
+      try {
+        await widget.store.removeQueuedReport(report.requestId);
+      } catch (_) {}
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(
@@ -234,14 +334,13 @@ class _DraftEditorState extends State<DraftEditor> {
       ).showSnackBar(SnackBar(content: Text(error.message)));
     } catch (_) {
       if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not submit the report. Check your connection and try again.',
-          ),
-        ),
-      );
+      if (widget.draft?.id != null) {
+        try {
+          await widget.store.delete(widget.draft!.id!);
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      Navigator.pop(context, DraftEditorResult.submittedOffline);
     }
   }
 

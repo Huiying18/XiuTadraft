@@ -362,21 +362,28 @@ class _SignInPageState extends State<SignInPage> {
                                 shape: const StadiumBorder(),
                                 elevation: 0,
                               ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    _busy ? 'Please wait…' : 'Login',
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
+                              child: _busy
+                                  ? const SizedBox.square(
+                                      dimension: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'Login',
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        SizedBox(width: 10),
+                                        Icon(Icons.arrow_forward, size: 20),
+                                      ],
                                     ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  if (!_busy)
-                                    const Icon(Icons.arrow_forward, size: 20),
-                                ],
-                              ),
                             ),
                           ),
                         ],
