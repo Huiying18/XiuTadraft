@@ -5,7 +5,7 @@ XiuTa is an Android-first campus maintenance app. The account and profile module
 ## Set up Supabase
 
 1. Apply pending files in `supabase/migrations` in filename order. Existing installations should apply the new migration `20261208000300_rename_profile_display_name_to_full_name.sql`. Optionally run `supabase/seed.sql` for facility reference data.
-2. In **Authentication → Providers**, disable public signups and configure the email password minimum to at least 10 characters. Set up production SMTP for the university recipients. In **Authentication → Email Templates**, update **Invite user** and **Reset password** to include the code as `{{ .Token }}`. Example body for each template:
+2. In **Authentication → Providers**, disable public signups and set the email password minimum to 8 characters. Set up production SMTP for the university recipients. In **Authentication → Email Templates**, update **Invite user** and **Reset password** to include the code as `{{ .Token }}`. Example body for each template:
 
    ```html
    <p>Your XiuTa verification code is <strong>{{ .Token }}</strong>.</p>

@@ -24,7 +24,7 @@ String? phoneNumber(String? value) {
 }
 
 String? newPassword(String? value) =>
-    (value ?? '').length < 10 ? 'Use at least 10 characters.' : null;
+    (value ?? '').length < 8 ? 'Use at least 8 characters.' : null;
 
 String displayBirthDate(String value) {
   final date = DateTime.tryParse(value);
