@@ -8,7 +8,7 @@ class TestAccounts extends AccountService {
   TestAccounts(String role, {bool active = true})
     : profile = AccountProfile({
         'id': 'test-user',
-        'display_name': 'Test user',
+        'full_name': 'Test user',
         'role': role,
         'is_active': active,
         'email': 'test@university.example',

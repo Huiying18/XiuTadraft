@@ -1,14 +1,16 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_service.dart';
 import 'account_widgets.dart';
 
-Future<void> openChangePassword(
-  BuildContext context,
-  AccountService service,
-) => Navigator.of(context).push<void>(
-  MaterialPageRoute(builder: (_) => _ChangePassword(service: service)),
-);
+Future<void> openChangePassword(BuildContext context, AccountService service) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => _ChangePassword(service: service)),
+    );
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, required this.service, required this.profile});
@@ -35,14 +37,15 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final fields = {
-      'Institutional ID': _profile.institutionId,
-      'University email': _profile.email,
+      'User ID': _profile.institutionId,
+      'Email': _profile.email,
+      'Campus': 'Kuala Lumpur Campus',
       'Role': _profile.role,
       if (!_profile.isAdmin) ...{
         'Faculty': _profile.field('faculty'),
         if (_profile.role == 'student')
           'Programme': _profile.field('programme'),
-        'Date of birth': _profile.field('date_of_birth'),
+        'Date of birth': displayBirthDate(_profile.field('date_of_birth')),
         'Phone': _profile.field('phone'),
         'Address': _profile.field('address'),
       },
@@ -50,6 +53,13 @@ class _ProfilePageState extends State<ProfilePage> {
     return AccountPage(
       title: 'My profile',
       children: [
+        Center(
+          child: _ProfilePhoto(
+            service: widget.service,
+            path: _profile.avatarPath,
+            size: 104,
+          ),
+        ),
         Text(_profile.name, style: Theme.of(context).textTheme.headlineSmall),
         Card(
           child: Column(
@@ -87,57 +97,48 @@ class _EditProfile extends StatefulWidget {
 
 class _EditProfileState extends State<_EditProfile> {
   final _form = GlobalKey<FormState>();
-  late final _name = TextEditingController(text: widget.profile.name);
   late final _phone = TextEditingController(
     text: widget.profile.field('phone'),
   );
   late final _address = TextEditingController(
     text: widget.profile.field('address'),
   );
-  late DateTime? _birth = DateTime.tryParse(
-    widget.profile.field('date_of_birth'),
-  );
   bool _busy = false;
   String? _error;
+  Uint8List? _photoBytes;
+  String? _photoMime;
+  String? _photoExtension;
 
   @override
   void dispose() {
-    _name.dispose();
     _phone.dispose();
     _address.dispose();
     super.dispose();
   }
 
-  Future<void> _pickBirthDate() async {
-    final today = DateUtils.dateOnly(DateTime.now());
-    final earliest = DateTime(1900);
-    final fallback = DateTime(today.year - 20);
-    final current = _birth ?? fallback;
-    final value = await showDatePicker(
-      context: context,
-      firstDate: earliest,
-      lastDate: today,
-      initialDate: current.isBefore(earliest) || current.isAfter(today)
-          ? fallback
-          : current,
-    );
-    if (mounted && value != null) setState(() => _birth = value);
-  }
-
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
-    final date = _birth?.toIso8601String().split('T').first;
-    final fields = {
-      'display_name': _name.text.trim(),
+    final Map<String, dynamic> fields = {
       'phone': _phone.text.trim().isEmpty ? null : _phone.text.trim(),
       'address': _address.text.trim().isEmpty ? null : _address.text.trim(),
-      'date_of_birth': date,
     };
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      String? avatarPath;
+      if (_photoBytes != null) {
+        avatarPath = '${widget.profile.id}/avatar.$_photoExtension';
+        await widget.service.client.storage
+            .from('profile-photos')
+            .uploadBinary(
+              avatarPath,
+              _photoBytes!,
+              fileOptions: FileOptions(contentType: _photoMime!, upsert: true),
+            );
+        fields['avatar_path'] = avatarPath;
+      }
       await widget.service.updateOwnProfile(widget.profile.id, fields);
       if (mounted) {
         Navigator.pop(
@@ -156,6 +157,47 @@ class _EditProfileState extends State<_EditProfile> {
     }
   }
 
+  Future<void> _choosePhoto() async {
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 1200,
+        maxHeight: 1200,
+      );
+      if (!mounted || file == null) return;
+      final mime = file.mimeType?.toLowerCase() ?? 'image/jpeg';
+      const extensions = {
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp',
+      };
+      final extension = extensions[mime];
+      if (extension == null) {
+        setState(() => _error = 'Choose a JPEG, PNG, or WebP photo.');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > 5 * 1024 * 1024) {
+        setState(() => _error = 'Choose a photo smaller than 5 MB.');
+        return;
+      }
+      setState(() {
+        _photoBytes = bytes;
+        _photoMime = mime;
+        _photoExtension = extension;
+        _error = null;
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = accountError(error, 'Could not open your photos.'),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AccountPage(
     title: 'Edit profile',
@@ -166,11 +208,26 @@ class _EditProfileState extends State<_EditProfile> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
           children: [
-            TextFormField(
-              controller: _name,
-              maxLength: 120,
-              validator: requiredText,
-              decoration: const InputDecoration(labelText: 'Name'),
+            Center(
+              child: Column(
+                children: [
+                  _ProfilePhoto(
+                    service: widget.service,
+                    path: widget.profile.avatarPath,
+                    size: 112,
+                    bytes: _photoBytes,
+                  ),
+                  TextButton.icon(
+                    onPressed: _busy ? null : _choosePhoto,
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Choose profile photo'),
+                  ),
+                  Text(
+                    'Photo uploads when you save changes (max 5 MB).',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
             ),
             TextFormField(
               controller: _phone,
@@ -185,26 +242,6 @@ class _EditProfileState extends State<_EditProfile> {
               maxLines: 2,
               decoration: const InputDecoration(labelText: 'Address'),
             ),
-            ListTile(
-              title: const Text('Date of birth'),
-              subtitle: Text(
-                _birth == null
-                    ? 'Choose a date'
-                    : MaterialLocalizations.of(
-                        context,
-                      ).formatMediumDate(_birth!),
-              ),
-              onTap: _busy ? null : _pickBirthDate,
-              trailing: _birth == null
-                  ? const Icon(Icons.calendar_today_outlined)
-                  : IconButton(
-                      tooltip: 'Clear date of birth',
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _birth = null),
-                      icon: const Icon(Icons.clear),
-                    ),
-            ),
             if (_error != null) Text(_error!),
             FilledButton(
               onPressed: _busy ? null : _save,
@@ -215,6 +252,48 @@ class _EditProfileState extends State<_EditProfile> {
       ),
     ],
   );
+}
+
+class _ProfilePhoto extends StatelessWidget {
+  const _ProfilePhoto({
+    required this.service,
+    required this.path,
+    required this.size,
+    this.bytes,
+  });
+  final AccountService service;
+  final String path;
+  final double size;
+  final Uint8List? bytes;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = bytes;
+    if (image != null) {
+      return CircleAvatar(
+        radius: size / 2,
+        backgroundImage: MemoryImage(image),
+      );
+    }
+    if (path.isEmpty) {
+      return CircleAvatar(
+        radius: size / 2,
+        child: Icon(Icons.person_outline, size: size * 0.55),
+      );
+    }
+    return FutureBuilder<String>(
+      future: service.client.storage
+          .from('profile-photos')
+          .createSignedUrl(path, 3600),
+      builder: (context, snapshot) => CircleAvatar(
+        radius: size / 2,
+        backgroundImage: snapshot.hasData ? NetworkImage(snapshot.data!) : null,
+        child: snapshot.hasData
+            ? null
+            : Icon(Icons.person_outline, size: size * 0.55),
+      ),
+    );
+  }
 }
 
 class _ChangePassword extends StatefulWidget {

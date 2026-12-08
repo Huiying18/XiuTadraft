@@ -10,9 +10,14 @@ class AccountProfile {
   String get role => values['role'] as String;
   bool get active => values['is_active'] == true;
   bool get isAdmin => role == 'admin';
-  String get name => field('display_name');
+  String get name {
+    final fullName = field('full_name');
+    return fullName.isEmpty ? field('display_name') : fullName;
+  }
+
   String get email => field('email');
   String get institutionId => field('institutional_id');
+  String get avatarPath => field('avatar_path');
   String field(String key) => values[key] as String? ?? '';
 }
 
@@ -90,12 +95,31 @@ class AccountService {
   Future<void> signOut() => auth.signOut(scope: SignOutScope.local);
 
   Future<void> updateOwnProfile(String id, Map<String, dynamic> fields) async {
-    await client
-        .from('profiles')
-        .update(fields)
-        .eq('id', id)
-        .select('id')
-        .single();
+    try {
+      await client
+          .from('profiles')
+          .update(fields)
+          .eq('id', id)
+          .select('id')
+          .single();
+    } on PostgrestException catch (error) {
+      final missingFullName =
+          error.code == '42703' ||
+          (error.code == 'PGRST204' &&
+              error.message.toLowerCase().contains('full_name'));
+      if (!missingFullName || !fields.containsKey('full_name')) rethrow;
+
+      // Keep profile editing available until the deployed DB migration is applied.
+      final legacyFields = Map<String, dynamic>.from(fields)
+        ..['display_name'] = fields['full_name']
+        ..remove('full_name');
+      await client
+          .from('profiles')
+          .update(legacyFields)
+          .eq('id', id)
+          .select('id')
+          .single();
+    }
   }
 
   Future<List<AccountProfile>> accounts(
@@ -121,7 +145,7 @@ class AccountService {
       'admin_edit_account',
       params: {
         'target_id': id,
-        'new_name': fields['display_name'],
+        'new_name': fields['full_name'],
         'new_faculty': fields['faculty'],
         'new_programme': fields['programme'],
         'new_phone': fields['phone'],
@@ -138,6 +162,9 @@ class AccountService {
 }
 
 String accountError(Object error, String fallback) {
+  if (error is PostgrestException && error.message.isNotEmpty) {
+    return error.message;
+  }
   if (error is FunctionException) {
     final details = error.details;
     if (details is Map && details['message'] is String) {
@@ -146,7 +173,7 @@ String accountError(Object error, String fallback) {
   }
   if (error is AuthException) {
     return switch (error.code) {
-      'invalid_credentials' => 'Check your student ID and password.',
+      'invalid_credentials' => 'Check your Login ID or email and password.',
       'otp_expired' => 'That code has expired or is invalid.',
       'weak_password' => 'Choose a stronger password.',
       'same_password' =>

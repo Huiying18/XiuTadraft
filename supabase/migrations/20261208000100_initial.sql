@@ -4,7 +4,7 @@ create type public.report_status as enum ('pending', 'in_progress', 'completed',
 create table public.profiles (
   id uuid primary key references auth.users(id),
   institutional_id text not null unique,
-  display_name text not null,
+  full_name text not null,
   email text not null unique,
   role public.account_role not null default 'student',
   is_active boolean not null default true,
@@ -13,6 +13,7 @@ create table public.profiles (
   date_of_birth date,
   phone text,
   address text,
+  avatar_path text,
   created_at timestamptz not null default now()
 );
 
@@ -115,7 +116,7 @@ revoke all on public.profiles, public.facility_locations, public.facility_rooms,
 grant select on public.profiles, public.facility_locations, public.facility_rooms,
   public.facility_categories, public.facility_reports, public.report_status_history,
   public.notifications to authenticated;
-grant update (display_name, date_of_birth, phone, address) on public.profiles to authenticated;
+grant update (full_name, date_of_birth, phone, address, avatar_path) on public.profiles to authenticated;
 grant insert (client_request_id, location_id, room_id, category_id, description, photo_path)
   on public.facility_reports to authenticated;
 grant usage on sequence public.report_code_seq to authenticated;

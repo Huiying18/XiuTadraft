@@ -62,7 +62,7 @@ Deno.serve(async (request) => {
     ? values.student_id.trim().toUpperCase()
     : "";
   const password = typeof values.password === "string" ? values.password : "";
-  if (!/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(studentId) || !password || password.length > 128) {
+  if (!/^[A-Z0-9][A-Z0-9 -]{0,39}$/.test(studentId) || !password || password.length > 128) {
     return reply(400, "Enter your student ID and password.");
   }
 

@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../app_colors.dart';
 import 'account_service.dart';
 import 'account_widgets.dart';
 
 class AdminAccountsPage extends StatefulWidget {
-  const AdminAccountsPage({super.key, required this.service});
+  const AdminAccountsPage({
+    super.key,
+    required this.service,
+    required this.onProfile,
+  });
   final AccountService service;
+  final VoidCallback onProfile;
   @override
   State<AdminAccountsPage> createState() => _AdminAccountsPageState();
 }
@@ -126,99 +132,230 @@ class _AdminAccountsPageState extends State<AdminAccountsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => AccountPage(
-    title: 'User management',
-    actions: [
-      IconButton(
-        tooltip: 'Refresh accounts',
-        onPressed: _loading ? null : () => _load(),
-        icon: const Icon(Icons.refresh),
-      ),
-    ],
-    children: [
-      FilledButton.icon(
-        onPressed: _loading ? null : () => _open(),
-        icon: const Icon(Icons.person_add_alt),
-        label: const Text('Invite user'),
-      ),
-      TextField(
-        controller: _search,
-        enabled: !_loading,
-        textInputAction: TextInputAction.search,
-        onSubmitted: (_) => _load(),
-        decoration: InputDecoration(
-          labelText: 'Search name, ID, or email',
-          suffixIcon: IconButton(
-            tooltip: 'Search accounts',
-            onPressed: _loading ? null : () => _load(),
-            icon: const Icon(Icons.search),
-          ),
-        ),
-      ),
-      Wrap(
-        spacing: 8,
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: XiuTaColors.background,
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
         children: [
-          for (final (role, label) in [
-            (null, 'All'),
-            ('student', 'Students'),
-            ('staff', 'Staff'),
-          ])
-            ChoiceChip(
-              label: Text(label),
-              selected: _role == role,
-              onSelected: _loading
-                  ? null
-                  : (_) {
-                      setState(() => _role = role);
-                      _load();
-                    },
-            ),
-        ],
-      ),
-      if (_loading) const LinearProgressIndicator(),
-      if (_error != null) ...[
-        Text(_error!),
-        OutlinedButton(onPressed: () => _load(), child: const Text('Retry')),
-      ],
-      if (!_loading && _error == null && _accounts.isEmpty)
-        const Text('No accounts match your search.'),
-      for (final account in _accounts)
-        Card(
-          child: ListTile(
-            leading: Icon(account.active ? Icons.person_outline : Icons.block),
-            title: Text(account.name),
-            subtitle: Text(
-              '${account.institutionId} · ${account.role}\n'
-              '${account.email}\n${account.active ? 'Active' : 'Blocked'}',
-            ),
-            onTap: _loading ? null : () => _open(account),
-            trailing: PopupMenuButton<String>(
-              enabled: !_loading,
-              tooltip: 'Actions for ${account.name}',
-              onSelected: (action) {
-                if (action == 'edit') {
-                  _open(account);
-                } else {
-                  _block(account);
-                }
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'edit', child: Text('View or edit')),
-                PopupMenuItem(
-                  value: 'block',
-                  child: Text(account.active ? 'Block' : 'Unblock'),
+          SizedBox(
+            height: 48,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                const Center(child: _UserManagementLogo()),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    tooltip: 'Admin profile',
+                    onPressed: widget.onProfile,
+                    icon: const Icon(
+                      Icons.account_circle_outlined,
+                      color: XiuTaColors.primaryStrong,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-        ),
-      if (_hasMore && !_loading && _error == null)
-        OutlinedButton(
-          onPressed: () => _load(more: true),
-          child: const Text('Load more'),
-        ),
-    ],
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'User Management',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: XiuTaColors.ink,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh accounts',
+                onPressed: _loading ? null : () => _load(),
+                icon: const Icon(
+                  Icons.refresh,
+                  color: XiuTaColors.primaryStrong,
+                ),
+              ),
+            ],
+          ),
+          const Text(
+            'Manage all student and staff accounts.',
+            style: TextStyle(fontSize: 12, color: XiuTaColors.secondaryInk),
+          ),
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            onPressed: _loading ? null : () => _open(),
+            icon: const Icon(Icons.person_add_alt),
+            label: const Text('Create User'),
+            style: FilledButton.styleFrom(backgroundColor: XiuTaColors.primary),
+          ),
+          const SizedBox(height: 9),
+          TextField(
+            controller: _search,
+            enabled: !_loading,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _load(),
+            decoration: InputDecoration(
+              hintText: 'Search by name, User ID or Email',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                tooltip: 'Search accounts',
+                onPressed: _loading ? null : () => _load(),
+                icon: const Icon(Icons.search),
+              ),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SegmentedButton<String?>(
+            segments: const [
+              ButtonSegment<String?>(value: null, label: Text('All')),
+              ButtonSegment<String?>(value: 'student', label: Text('Student')),
+              ButtonSegment<String?>(value: 'staff', label: Text('Staff')),
+            ],
+            selected: {_role},
+            onSelectionChanged: _loading
+                ? null
+                : (value) {
+                    setState(() => _role = value.first);
+                    _load();
+                  },
+          ),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: LinearProgressIndicator(),
+            ),
+          if (_error != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                _error!,
+                style: const TextStyle(color: XiuTaColors.rejected),
+              ),
+            ),
+            OutlinedButton(
+              onPressed: () => _load(),
+              child: const Text('Retry'),
+            ),
+          ],
+          if (!_loading && _error == null && _accounts.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 26),
+              child: Center(
+                child: Text(
+                  'No accounts match your search.',
+                  style: TextStyle(color: XiuTaColors.secondaryInk),
+                ),
+              ),
+            ),
+          for (final account in _accounts)
+            Card(
+              margin: const EdgeInsets.only(top: 8),
+              color: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: XiuTaColors.border),
+              ),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: XiuTaColors.pinkPale,
+                  child: Icon(
+                    account.active ? Icons.person_outline : Icons.block,
+                    color: account.active
+                        ? XiuTaColors.primary
+                        : XiuTaColors.rejected,
+                  ),
+                ),
+                title: Text(
+                  account.name,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: XiuTaColors.ink,
+                  ),
+                ),
+                subtitle: Text(
+                  '${account.institutionId}\n${account.email}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: XiuTaColors.secondaryInk,
+                  ),
+                ),
+                isThreeLine: true,
+                onTap: _loading ? null : () => _open(account),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: XiuTaColors.pinkCard,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        account.role == 'student' ? 'Student' : 'Staff',
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          color: XiuTaColors.primaryStrong,
+                        ),
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      enabled: !_loading,
+                      tooltip: 'Actions for ${account.name}',
+                      onSelected: (action) {
+                        if (action == 'edit') {
+                          _open(account);
+                        } else {
+                          _block(account);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(
+                          value: 'edit',
+                          child: Text('View or edit'),
+                        ),
+                        PopupMenuItem(
+                          value: 'block',
+                          child: Text(account.active ? 'Block' : 'Unblock'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (_hasMore && !_loading && _error == null)
+            OutlinedButton(
+              onPressed: () => _load(more: true),
+              child: const Text('Load more'),
+            ),
+        ],
+      ),
+    ),
   );
+}
+
+class _UserManagementLogo extends StatelessWidget {
+  const _UserManagementLogo();
+  @override
+  Widget build(BuildContext context) =>
+      Image.asset('assets/xiuta_logo_login.png', width: 86, height: 40);
 }
 
 class _AccountEditor extends StatefulWidget {
@@ -266,7 +403,7 @@ class _AccountEditorState extends State<_AccountEditor> {
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     final fields = {
-      'display_name': _name.text.trim(),
+      'full_name': _name.text.trim(),
       'faculty': _faculty.text.trim(),
       'programme': _programme.text.trim(),
       'phone': _phone.text.trim(),
@@ -351,7 +488,7 @@ class _AccountEditorState extends State<_AccountEditor> {
                 'Role: $_role · ${widget.profile!.active ? 'Active' : 'Blocked'}',
               ),
             _field(
-              'University email',
+              'Email',
               _email,
               254,
               locked: !_creating,
@@ -359,7 +496,7 @@ class _AccountEditorState extends State<_AccountEditor> {
               validator: universityEmail,
             ),
             _field(
-              'Institutional ID',
+              'User ID',
               _id,
               40,
               locked: !_creating,

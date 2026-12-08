@@ -4,7 +4,7 @@ XiuTa is an Android-first campus maintenance app. The account and profile module
 
 ## Set up Supabase
 
-1. Apply the files in `supabase/migrations` in filename order. If the first migration is already applied, apply only the second. Optionally run `supabase/seed.sql` for facility reference data.
+1. Apply pending files in `supabase/migrations` in filename order. Existing installations should apply the new migration `20261208000300_rename_profile_display_name_to_full_name.sql`. Optionally run `supabase/seed.sql` for facility reference data.
 2. In **Authentication → Providers**, disable public signups and configure the email password minimum to at least 10 characters. Set up production SMTP for the university recipients. In **Authentication → Email Templates**, update **Invite user** and **Reset password** to include the code as `{{ .Token }}`. Example body for each template:
 
    ```html
@@ -25,7 +25,7 @@ XiuTa is an Android-first campus maintenance app. The account and profile module
 4. From the Supabase dashboard, create the first administrator in **Authentication → Users**, with a verified email and chosen password. In the SQL Editor, assign the matching administrator profile with the correct Auth user UUID:
 
    ```sql
-   insert into public.profiles (id, institutional_id, display_name, email, role)
+   insert into public.profiles (id, institutional_id, full_name, email, role)
    select id, 'ADMIN001', 'XiuTa Administrator', email, 'admin'
    from auth.users
    where id = 'REPLACE_WITH_AUTH_UUID'::uuid;

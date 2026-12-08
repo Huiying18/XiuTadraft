@@ -13,7 +13,7 @@ String? loginIdentifier(String? value) {
   if (identifier.contains('@')) return universityEmail(identifier);
   return RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,39}$').hasMatch(identifier)
       ? null
-      : 'Enter a valid student ID.';
+      : 'Enter a valid Login ID.';
 }
 
 String? phoneNumber(String? value) {
@@ -25,6 +25,26 @@ String? phoneNumber(String? value) {
 
 String? newPassword(String? value) =>
     (value ?? '').length < 10 ? 'Use at least 10 characters.' : null;
+
+String displayBirthDate(String value) {
+  final date = DateTime.tryParse(value);
+  if (date == null) return value;
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  return '${date.day} ${months[date.month - 1]} ${date.year}';
+}
 
 class AccountPage extends StatelessWidget {
   const AccountPage({

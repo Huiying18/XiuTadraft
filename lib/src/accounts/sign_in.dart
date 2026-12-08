@@ -283,7 +283,7 @@ class _SignInPageState extends State<SignInPage> {
                             autofillHints: const [AutofillHints.username],
                             validator: loginIdentifier,
                             decoration: _loginInputDecoration(
-                              hint: 'Student ID',
+                              hint: 'Login ID',
                               icon: Icons.person_outline,
                             ),
                           ),

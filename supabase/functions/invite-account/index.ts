@@ -35,7 +35,7 @@ Deno.serve(async (request) => {
   const read = (key: string) => typeof input[key] === "string" ? input[key].trim() : "";
   const email = read("email").toLowerCase();
   const role = read("role");
-  const displayName = read("display_name");
+  const fullName = read("full_name");
   const institutionalId = read("institutional_id").toUpperCase();
   const faculty = read("faculty");
   const programme = role === "student" ? read("programme") : "";
@@ -48,8 +48,8 @@ Deno.serve(async (request) => {
   if (
     !["student", "staff"].includes(role) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
     email.length > 254 || !allowedDomains.includes(email.split("@")[1]) ||
-    !/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(institutionalId) || !displayName ||
-    displayName.length > 120 || !faculty || faculty.length > 120 ||
+    !/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(institutionalId) || !fullName ||
+    fullName.length > 120 || !faculty || faculty.length > 120 ||
     (role === "student" && !programme) || programme.length > 120 ||
     (phone && !/^[+\d() .-]{5,32}$/.test(phone))
   ) return reply(400, "Check the university email, ID, and required profile fields.");
@@ -71,7 +71,7 @@ Deno.serve(async (request) => {
 
   const { error: saveError } = await service.from("profiles").insert({
     id: invitation.user.id, email, role, institutional_id: institutionalId,
-    display_name: displayName, faculty, programme: programme || null, phone: phone || null,
+    full_name: fullName, faculty, programme: programme || null, phone: phone || null,
   });
   if (saveError) {
     console.error("Invited identity profile write failed", saveError.code);

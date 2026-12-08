@@ -10,10 +10,10 @@ begin
   return query select p.* from public.profiles p
   where p.role in ('student', 'staff')
     and (filter_role is null or p.role = filter_role)
-    and (strpos(lower(p.display_name), lower(coalesce(query_text, ''))) > 0
+    and (strpos(lower(p.full_name), lower(coalesce(query_text, ''))) > 0
       or strpos(lower(p.email), lower(coalesce(query_text, ''))) > 0
       or strpos(lower(p.institutional_id), lower(coalesce(query_text, ''))) > 0)
-  order by lower(p.display_name), p.id
+  order by lower(p.full_name), p.id
   limit 30 offset greatest(page_start, 0);
 end
 $$;
@@ -28,7 +28,7 @@ begin
   if xiuta_private.current_role() is distinct from 'admin'::public.account_role then
     raise exception 'Admin access required' using errcode = '42501';
   end if;
-  update public.profiles set display_name = btrim(new_name),
+  update public.profiles set full_name = btrim(new_name),
     faculty = nullif(btrim(new_faculty), ''), phone = nullif(btrim(new_phone), ''),
     programme = case when role = 'student' then nullif(btrim(new_programme), '') end
   where id = target_id and role in ('student', 'staff') returning * into revised;
@@ -38,7 +38,7 @@ end
 $$;
 
 alter table public.profiles
-  add constraint profile_name_length check (char_length(btrim(display_name)) between 1 and 120),
+  add constraint profile_name_length check (char_length(btrim(full_name)) between 1 and 120),
   add constraint profile_id_length check (char_length(btrim(institutional_id)) between 1 and 40),
   add constraint profile_faculty_length check (char_length(faculty) <= 120),
   add constraint profile_programme_length check (char_length(programme) <= 120),

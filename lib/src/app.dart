@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'accounts/account_widgets.dart';
-import 'accounts/admin_accounts.dart';
+import 'accounts/admin_home.dart';
 import 'accounts/sign_in.dart';
 import 'accounts/account_service.dart';
 import 'app_colors.dart';
@@ -174,35 +174,10 @@ class _AccountGateState extends State<_AccountGate>
           );
         }
         if (profile.isAdmin) {
-          return AccountPage(
-            title: 'XiuTa',
-            actions: [
-              IconButton(
-                tooltip: 'Sign out',
-                onPressed: _checkingOut ? null : _signOut,
-                icon: const Icon(Icons.logout),
-              ),
-            ],
-            children: [
-              const XiuTaLogo(),
-              Text(
-                'Welcome, ${profile.name}',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.manage_accounts_outlined),
-                  title: const Text('User management'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          AdminAccountsPage(service: widget.service),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          return AdminShell(
+            service: widget.service,
+            profile: profile,
+            onSignOut: _signOut,
           );
         }
         return StudentShell(
