@@ -354,8 +354,7 @@ class _AdminAccountsPageState extends State<AdminAccountsPage> {
 class _UserManagementLogo extends StatelessWidget {
   const _UserManagementLogo();
   @override
-  Widget build(BuildContext context) =>
-      Image.asset('assets/xiuta_logo_login.png', width: 86, height: 40);
+  Widget build(BuildContext context) => const XiuTaPageLogo();
 }
 
 class _AccountEditor extends StatefulWidget {

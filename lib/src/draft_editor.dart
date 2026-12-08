@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'accounts/account_widgets.dart';
 import 'accounts/account_service.dart';
 import 'drafts.dart';
 import 'app_colors.dart';
@@ -63,9 +64,21 @@ class _DraftEditorState extends State<DraftEditor> {
     });
     try {
       final values = await Future.wait([
-        service.client.from('facility_locations').select('id,name').eq('is_active', true).order('name'),
-        service.client.from('facility_rooms').select('id,name,location_id').eq('is_active', true).order('name'),
-        service.client.from('facility_categories').select('id,name').eq('is_active', true).order('name'),
+        service.client
+            .from('facility_locations')
+            .select('id,name')
+            .eq('is_active', true)
+            .order('name'),
+        service.client
+            .from('facility_rooms')
+            .select('id,name,location_id')
+            .eq('is_active', true)
+            .order('name'),
+        service.client
+            .from('facility_categories')
+            .select('id,name')
+            .eq('is_active', true)
+            .order('name'),
       ]);
       if (!mounted) return;
       setState(() {
@@ -89,7 +102,10 @@ class _DraftEditorState extends State<DraftEditor> {
       .firstOrNull;
 
   String? get _selectedRoomId => _rooms
-      .where((row) => row['name'] == _room && row['location_id'] == _selectedLocationId)
+      .where(
+        (row) =>
+            row['name'] == _room && row['location_id'] == _selectedLocationId,
+      )
       .map((row) => row['id'] as String)
       .firstOrNull;
 
@@ -98,11 +114,14 @@ class _DraftEditorState extends State<DraftEditor> {
       .map((row) => row['id'] as String)
       .firstOrNull;
 
-  List<String> get _venueNames => _locations.map((row) => row['name'] as String).toList();
+  List<String> get _venueNames =>
+      _locations.map((row) => row['name'] as String).toList();
   List<String> get _roomNames => _rooms
       .where((row) => row['location_id'] == _selectedLocationId)
-      .map((row) => row['name'] as String).toList();
-  List<String> get _categoryNames => _categories.map((row) => row['name'] as String).toList();
+      .map((row) => row['name'] as String)
+      .toList();
+  List<String> get _categoryNames =>
+      _categories.map((row) => row['name'] as String).toList();
 
   bool get _dirty =>
       !_saved &&
@@ -118,9 +137,16 @@ class _DraftEditorState extends State<DraftEditor> {
   }
 
   bool _validate() {
-    if (_building.isEmpty || _room.isEmpty || _category.isEmpty || _description.text.trim().length < 10) {
+    if (_building.isEmpty ||
+        _room.isEmpty ||
+        _category.isEmpty ||
+        _description.text.trim().length < 10) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Choose a venue, class, category, and enter at least 10 characters.')),
+        const SnackBar(
+          content: Text(
+            'Choose a venue, class, category, and enter at least 10 characters.',
+          ),
+        ),
       );
       return false;
     }
@@ -159,7 +185,9 @@ class _DraftEditorState extends State<DraftEditor> {
     final bytes = List<int>.generate(16, (_) => Random.secure().nextInt(256));
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    final hex = bytes
+        .map((value) => value.toRadixString(16).padLeft(2, '0'))
+        .join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
@@ -169,9 +197,14 @@ class _DraftEditorState extends State<DraftEditor> {
     final locationId = _selectedLocationId;
     final roomId = _selectedRoomId;
     final categoryId = _selectedCategoryId;
-    if (service == null || locationId == null || roomId == null || categoryId == null) {
+    if (service == null ||
+        locationId == null ||
+        roomId == null ||
+        categoryId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Select valid venue, class, and category options.')),
+        const SnackBar(
+          content: Text('Select valid venue, class, and category options.'),
+        ),
       );
       return;
     }
@@ -196,14 +229,18 @@ class _DraftEditorState extends State<DraftEditor> {
     } on PostgrestException catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not submit the report. Check your connection and try again.')),
+        const SnackBar(
+          content: Text(
+            'Could not submit the report. Check your connection and try again.',
+          ),
+        ),
       );
     }
   }
@@ -294,15 +331,7 @@ class _DraftEditorState extends State<DraftEditor> {
                     icon: const Icon(Icons.arrow_back_ios_new, size: 19),
                     tooltip: 'Back',
                   ),
-                  Expanded(
-                    child: Center(
-                      child: Image.asset(
-                        'assets/xiuta_logo_login.png',
-                        width: 86,
-                        height: 40,
-                      ),
-                    ),
-                  ),
+                  Expanded(child: const Center(child: XiuTaPageLogo())),
                   const SizedBox(width: 48),
                 ],
               ),
@@ -327,52 +356,68 @@ class _DraftEditorState extends State<DraftEditor> {
               ),
               const SizedBox(height: 12),
               if (_loadingOptions)
-                const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator()))
+                const Padding(
+                  padding: EdgeInsets.all(18),
+                  child: Center(child: CircularProgressIndicator()),
+                )
               else if (_optionsError != null)
-                Row(children: [Expanded(child: Text(_optionsError!, style: const TextStyle(color: XiuTaColors.rejected))), TextButton(onPressed: _loadOptions, child: const Text('Retry'))])
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _optionsError!,
+                        style: const TextStyle(color: XiuTaColors.rejected),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _loadOptions,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                )
               else ...[
-              _picker('Choose Venue *', _building, _venueNames, (value) {
-                _building = value;
-                _room = '';
-              }),
-              const SizedBox(height: 8),
-              _picker(
-                'Choose Class *',
-                _room,
-                _roomNames,
-                (value) => _room = value,
-              ),
-              const SizedBox(height: 8),
-              _picker(
-                'Report Category *',
-                _category,
-                _categoryNames,
-                (value) => _category = value,
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _description,
-                decoration: InputDecoration(
-                  labelText: 'Description *',
-                  hintText: 'Describe the facility issue...',
-                  alignLabelWithHint: true,
-                  filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: XiuTaColors.border),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: XiuTaColors.border),
-                  ),
+                _picker('Choose Venue *', _building, _venueNames, (value) {
+                  _building = value;
+                  _room = '';
+                }),
+                const SizedBox(height: 8),
+                _picker(
+                  'Choose Class *',
+                  _room,
+                  _roomNames,
+                  (value) => _room = value,
                 ),
-                enabled: !_saving,
-                minLines: 3,
-                maxLines: 4,
-                maxLength: 200,
-                onChanged: (_) => setState(() {}),
-              ),
+                const SizedBox(height: 8),
+                _picker(
+                  'Report Category *',
+                  _category,
+                  _categoryNames,
+                  (value) => _category = value,
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _description,
+                  decoration: InputDecoration(
+                    labelText: 'Description *',
+                    hintText: 'Describe the facility issue...',
+                    alignLabelWithHint: true,
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: XiuTaColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: XiuTaColors.border),
+                    ),
+                  ),
+                  enabled: !_saving,
+                  minLines: 3,
+                  maxLines: 4,
+                  maxLength: 200,
+                  onChanged: (_) => setState(() {}),
+                ),
               ],
               const SizedBox(height: 2),
               const Text(
@@ -429,7 +474,10 @@ class _DraftEditorState extends State<DraftEditor> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: _saving || _loadingOptions || _optionsError != null ? null : _submit,
+                      onPressed:
+                          _saving || _loadingOptions || _optionsError != null
+                          ? null
+                          : _submit,
                       icon: const Icon(Icons.send_outlined, size: 16),
                       label: const Text('Submit Report'),
                       style: FilledButton.styleFrom(

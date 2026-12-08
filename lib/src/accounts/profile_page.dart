@@ -12,90 +12,19 @@ Future<void> openChangePassword(BuildContext context, AccountService service) =>
       MaterialPageRoute(builder: (_) => _ChangePassword(service: service)),
     );
 
-class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, required this.service, required this.profile});
-  final AccountService service;
-  final AccountProfile profile;
-
-  @override
-  State<ProfilePage> createState() => _ProfilePageState();
-}
-
-class _ProfilePageState extends State<ProfilePage> {
-  late AccountProfile _profile = widget.profile;
-
-  Future<void> _edit() async {
-    final updated = await Navigator.of(context).push<AccountProfile>(
-      MaterialPageRoute(
-        builder: (_) =>
-            _EditProfile(service: widget.service, profile: _profile),
-      ),
-    );
-    if (mounted && updated != null) setState(() => _profile = updated);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final fields = {
-      'User ID': _profile.institutionId,
-      'Email': _profile.email,
-      'Campus': 'Kuala Lumpur Campus',
-      'Role': _profile.role,
-      if (!_profile.isAdmin) ...{
-        'Faculty': _profile.field('faculty'),
-        if (_profile.role == 'student')
-          'Programme': _profile.field('programme'),
-        'Date of birth': displayBirthDate(_profile.field('date_of_birth')),
-        'Phone': _profile.field('phone'),
-        'Address': _profile.field('address'),
-      },
-    };
-    return AccountPage(
-      title: 'My profile',
-      children: [
-        Center(
-          child: _ProfilePhoto(
-            service: widget.service,
-            path: _profile.avatarPath,
-            size: 104,
-          ),
-        ),
-        Text(_profile.name, style: Theme.of(context).textTheme.headlineSmall),
-        Card(
-          child: Column(
-            children: [
-              for (final field in fields.entries)
-                ListTile(
-                  title: Text(field.key),
-                  subtitle: Text(field.value.isEmpty ? '—' : field.value),
-                ),
-            ],
-          ),
-        ),
-        if (!_profile.isAdmin)
-          FilledButton(onPressed: _edit, child: const Text('Edit profile')),
-        OutlinedButton(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => _ChangePassword(service: widget.service),
-            ),
-          ),
-          child: const Text('Change password'),
-        ),
-      ],
-    );
-  }
-}
-
-class _EditProfile extends StatefulWidget {
-  const _EditProfile({required this.service, required this.profile});
+class EditProfilePage extends StatefulWidget {
+  const EditProfilePage({
+    super.key,
+    required this.service,
+    required this.profile,
+  });
   final AccountService service;
   final AccountProfile profile;
   @override
-  State<_EditProfile> createState() => _EditProfileState();
+  State<EditProfilePage> createState() => _EditProfileState();
 }
 
-class _EditProfileState extends State<_EditProfile> {
+class _EditProfileState extends State<EditProfilePage> {
   final _form = GlobalKey<FormState>();
   late final _phone = TextEditingController(
     text: widget.profile.field('phone'),
@@ -211,7 +140,7 @@ class _EditProfileState extends State<_EditProfile> {
             Center(
               child: Column(
                 children: [
-                  _ProfilePhoto(
+                  ProfilePhoto(
                     service: widget.service,
                     path: widget.profile.avatarPath,
                     size: 112,
@@ -254,8 +183,9 @@ class _EditProfileState extends State<_EditProfile> {
   );
 }
 
-class _ProfilePhoto extends StatelessWidget {
-  const _ProfilePhoto({
+class ProfilePhoto extends StatelessWidget {
+  const ProfilePhoto({
+    super.key,
     required this.service,
     required this.path,
     required this.size,

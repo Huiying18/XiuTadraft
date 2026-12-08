@@ -158,13 +158,18 @@ class _StudentShellState extends State<StudentShell> {
     );
   }
 
-  Future<void> _openProfile() async {
-    await Navigator.of(context).push<void>(
+  Future<void> _editProfile() async {
+    final updated = await Navigator.of(context).push<AccountProfile>(
       MaterialPageRoute(
-        builder: (_) => ProfilePage(service: widget.service, profile: _profile),
+        builder: (_) =>
+            EditProfilePage(service: widget.service, profile: _profile),
       ),
     );
     if (!mounted) return;
+    if (updated != null) {
+      setState(() => _profile = updated);
+      return;
+    }
     try {
       final profile = await widget.service.currentProfile();
       if (mounted && profile != null) setState(() => _profile = profile);
@@ -293,7 +298,7 @@ class _StudentShellState extends State<StudentShell> {
               child: Center(child: CircularProgressIndicator()),
             )
           else if (snapshot.hasError)
-            _InlineError(onRetry: _reloadReports)
+            _NoReports(onAdd: _openDraftEditor)
           else if (reports.isEmpty)
             _NoReports(onAdd: _openDraftEditor)
           else
@@ -322,8 +327,9 @@ class _StudentShellState extends State<StudentShell> {
   );
 
   Widget _profileTab() => _ProfileTab(
+    service: widget.service,
     profile: _profile,
-    onOpenProfile: _openProfile,
+    onEditProfile: _editProfile,
     onChangePassword: () => openChangePassword(context, widget.service),
     onSignOut: widget.onSignOut,
   );
@@ -354,7 +360,11 @@ class _StudentShellState extends State<StudentShell> {
 }
 
 class _ReportDetailsPage extends StatefulWidget {
-  const _ReportDetailsPage({required this.service, required this.report, this.bottomNavigationBar});
+  const _ReportDetailsPage({
+    required this.service,
+    required this.report,
+    this.bottomNavigationBar,
+  });
   final AccountService service;
   final Map<String, dynamic> report;
   final Widget? bottomNavigationBar;
@@ -391,114 +401,335 @@ class _ReportDetailsPageState extends State<_ReportDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final report = widget.report;
-    final location = (report['facility_locations'] as Map?)?['name'] as String? ?? '';
+    final location =
+        (report['facility_locations'] as Map?)?['name'] as String? ?? '';
     final room = (report['facility_rooms'] as Map?)?['name'] as String? ?? '';
-    final category = (report['facility_categories'] as Map?)?['name'] as String? ?? 'Facility issue';
-    final created = DateTime.tryParse(report['created_at'] as String? ?? '')?.toLocal();
+    final category =
+        (report['facility_categories'] as Map?)?['name'] as String? ??
+        'Facility issue';
+    final created = DateTime.tryParse(
+      report['created_at'] as String? ?? '',
+    )?.toLocal();
     return Scaffold(
       backgroundColor: XiuTaColors.background,
       bottomNavigationBar: widget.bottomNavigationBar,
       appBar: AppBar(
         backgroundColor: XiuTaColors.background,
-        title: Center(child: Image.asset('assets/xiuta_logo_login.png', width: 82, height: 38)),
+        centerTitle: true,
+        title: const XiuTaPageLogo(),
         actions: [const SizedBox(width: 48)],
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(18, 4, 18, 24), children: [
-        const Text('Report Details', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: XiuTaColors.ink)),
-        const SizedBox(height: 3),
-        const Text('View the full details and progress of your report.', style: TextStyle(fontSize: 12, color: XiuTaColors.secondaryInk)),
-        const SizedBox(height: 12),
-        _detailCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            FutureBuilder<String?>(future: _photoUrl, builder: (_, snap) => Container(width: 66, height: 66,
-              decoration: BoxDecoration(color: XiuTaColors.pinkPale, borderRadius: BorderRadius.circular(10)),
-              clipBehavior: Clip.antiAlias,
-              child: snap.data == null ? const Icon(Icons.home_repair_service_outlined, color: XiuTaColors.primary) : Image.network(snap.data!, fit: BoxFit.cover))),
-            const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Expanded(child: Text(report['report_code'] as String? ?? 'Report', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700))), _StatusPill(status: report['status'] as String? ?? '')]),
-              const SizedBox(height: 5),
-              Text(category, style: const TextStyle(fontWeight: FontWeight.w800, color: XiuTaColors.ink)),
-              Text([location, room].where((value) => value.isNotEmpty).join(' · '), style: const TextStyle(fontSize: 11, color: XiuTaColors.secondaryInk)),
-            ])),
-          ]),
-        ])),
-        const SizedBox(height: 9),
-        _detailCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Description', style: TextStyle(fontWeight: FontWeight.w800, color: XiuTaColors.ink)),
-          const SizedBox(height: 6),
-          Text(report['description'] as String? ?? '', style: const TextStyle(fontSize: 12, height: 1.4, color: XiuTaColors.secondaryInk)),
-        ])),
-        const SizedBox(height: 9),
-        _detailCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Report Information', style: TextStyle(fontWeight: FontWeight.w800, color: XiuTaColors.ink)),
-          const SizedBox(height: 8),
-          _infoLine('Report ID', report['report_code'] as String? ?? '—'),
-          _infoLine('Submitted', created == null ? '—' : MaterialLocalizations.of(context).formatFullDate(created)),
-        ])),
-        const SizedBox(height: 9),
-        _detailCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Report Progress', style: TextStyle(fontWeight: FontWeight.w800, color: XiuTaColors.ink)),
-          const SizedBox(height: 8),
-          FutureBuilder<List<Map<String, dynamic>>>(future: _history, builder: (context, snapshot) {
-            final events = snapshot.data ?? const <Map<String, dynamic>>[];
-            final steps = <Map<String, dynamic>>[
-              {'new_status': 'pending', 'created_at': report['created_at'], 'remark': 'Your report was submitted and is pending review.'},
-              ...events,
-            ];
-            return Column(children: [for (var index = 0; index < steps.length; index++) _progressLine(context, steps[index], index == steps.length - 1)]);
-          }),
-        ])),
-      ]),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+        children: [
+          const Text(
+            'Report Details',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: XiuTaColors.ink,
+            ),
+          ),
+          const SizedBox(height: 3),
+          const Text(
+            'View the full details and progress of your report.',
+            style: TextStyle(fontSize: 12, color: XiuTaColors.secondaryInk),
+          ),
+          const SizedBox(height: 12),
+          _detailCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    FutureBuilder<String?>(
+                      future: _photoUrl,
+                      builder: (_, snap) => Container(
+                        width: 66,
+                        height: 66,
+                        decoration: BoxDecoration(
+                          color: XiuTaColors.pinkPale,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: snap.data == null
+                            ? const Icon(
+                                Icons.home_repair_service_outlined,
+                                color: XiuTaColors.primary,
+                              )
+                            : Image.network(snap.data!, fit: BoxFit.cover),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  report['report_code'] as String? ?? 'Report',
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              _StatusPill(
+                                status: report['status'] as String? ?? '',
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            category,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: XiuTaColors.ink,
+                            ),
+                          ),
+                          Text(
+                            [
+                              location,
+                              room,
+                            ].where((value) => value.isNotEmpty).join(' · '),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: XiuTaColors.secondaryInk,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 9),
+          _detailCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Description',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: XiuTaColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  report['description'] as String? ?? '',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: XiuTaColors.secondaryInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 9),
+          _detailCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Report Information',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: XiuTaColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _infoLine('Report ID', report['report_code'] as String? ?? '—'),
+                _infoLine(
+                  'Submitted',
+                  created == null
+                      ? '—'
+                      : MaterialLocalizations.of(
+                          context,
+                        ).formatFullDate(created),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 9),
+          _detailCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Report Progress',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: XiuTaColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _history,
+                  builder: (context, snapshot) {
+                    final events =
+                        snapshot.data ?? const <Map<String, dynamic>>[];
+                    final steps = <Map<String, dynamic>>[
+                      {
+                        'new_status': 'pending',
+                        'created_at': report['created_at'],
+                        'remark':
+                            'Your report was submitted and is pending review.',
+                      },
+                      ...events,
+                    ];
+                    return Column(
+                      children: [
+                        for (var index = 0; index < steps.length; index++)
+                          _progressLine(
+                            context,
+                            steps[index],
+                            index == steps.length - 1,
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _detailCard({required Widget child}) => Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: XiuTaColors.border)), child: child);
+  Widget _detailCard({required Widget child}) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: XiuTaColors.border),
+    ),
+    child: child,
+  );
 
-  Widget _infoLine(String label, String value) => Padding(padding: const EdgeInsets.only(bottom: 4), child: Row(children: [Expanded(child: Text(label, style: const TextStyle(fontSize: 11, color: XiuTaColors.secondaryInk))), Text(value, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: XiuTaColors.ink))]));
+  Widget _infoLine(String label, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              color: XiuTaColors.secondaryInk,
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: XiuTaColors.ink,
+          ),
+        ),
+      ],
+    ),
+  );
 
-  Widget _progressLine(BuildContext context, Map<String, dynamic> item, bool last) {
+  Widget _progressLine(
+    BuildContext context,
+    Map<String, dynamic> item,
+    bool last,
+  ) {
     final status = item['new_status'] as String? ?? 'pending';
-    final at = DateTime.tryParse(item['created_at'] as String? ?? '')?.toLocal();
-    final color = status == 'completed' ? XiuTaColors.completed : status == 'rejected' ? XiuTaColors.rejected : status == 'in_progress' ? XiuTaColors.inProgress : XiuTaColors.pending;
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(width: 22, child: Column(children: [Icon(Icons.check_circle, size: 16, color: color), if (!last) Container(width: 2, height: 30, color: XiuTaColors.border)])),
-      const SizedBox(width: 7),
-      Expanded(child: Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(_statusLabel(status), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color)),
-        if (at != null) Text(MaterialLocalizations.of(context).formatShortDate(at), style: const TextStyle(fontSize: 10, color: XiuTaColors.secondaryInk)),
-        if ((item['remark'] as String? ?? '').isNotEmpty) Text(item['remark'] as String, style: const TextStyle(fontSize: 10, color: XiuTaColors.secondaryInk)),
-      ]))),
-    ]);
+    final at = DateTime.tryParse(
+      item['created_at'] as String? ?? '',
+    )?.toLocal();
+    final color = status == 'completed'
+        ? XiuTaColors.completed
+        : status == 'rejected'
+        ? XiuTaColors.rejected
+        : status == 'in_progress'
+        ? XiuTaColors.inProgress
+        : XiuTaColors.pending;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 22,
+          child: Column(
+            children: [
+              Icon(Icons.check_circle, size: 16, color: color),
+              if (!last)
+                Container(width: 2, height: 30, color: XiuTaColors.border),
+            ],
+          ),
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _statusLabel(status),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                  ),
+                ),
+                if (at != null)
+                  Text(
+                    MaterialLocalizations.of(context).formatShortDate(at),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: XiuTaColors.secondaryInk,
+                    ),
+                  ),
+                if ((item['remark'] as String? ?? '').isNotEmpty)
+                  Text(
+                    item['remark'] as String,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: XiuTaColors.secondaryInk,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
-
 
 class _HomeHeader extends StatelessWidget {
   const _HomeHeader({required this.onNotifications});
   final VoidCallback onNotifications;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Semantics(
-        label: 'XiuTa',
-        child: Image.asset(
-          'assets/xiuta_logo_login.png',
-          width: 84,
-          height: 40,
-          fit: BoxFit.contain,
+  Widget build(BuildContext context) => SizedBox(
+    height: 48,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        const Center(child: XiuTaPageLogo()),
+        Align(
+          alignment: Alignment.centerRight,
+          child: IconButton(
+            tooltip: 'Notifications',
+            onPressed: onNotifications,
+            icon: const Icon(Icons.notifications_rounded),
+            color: XiuTaColors.pinkBright,
+            iconSize: 25,
+          ),
         ),
-      ),
-      const Spacer(),
-      IconButton(
-        tooltip: 'Notifications',
-        onPressed: onNotifications,
-        icon: const Icon(Icons.notifications_rounded),
-        color: XiuTaColors.pinkBright,
-        iconSize: 25,
-      ),
-    ],
+      ],
+    ),
   );
 }
 
@@ -783,23 +1014,6 @@ class _NoReports extends StatelessWidget {
   );
 }
 
-class _InlineError extends StatelessWidget {
-  const _InlineError({required this.onRetry});
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    child: ListTile(
-      leading: const Icon(
-        Icons.cloud_off_outlined,
-        color: XiuTaColors.rejected,
-      ),
-      title: const Text('Could not load your reports.'),
-      trailing: TextButton(onPressed: onRetry, child: const Text('Retry')),
-    ),
-  );
-}
-
 class _ReportsPage extends StatefulWidget {
   const _ReportsPage({
     required this.reports,
@@ -854,13 +1068,7 @@ class _ReportsPageState extends State<_ReportsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(
-                    child: Image.asset(
-                      'assets/xiuta_logo_login.png',
-                      width: 88,
-                      height: 42,
-                    ),
-                  ),
+                  const Center(child: XiuTaPageLogo()),
                   const SizedBox(height: 4),
                   const Text(
                     'My Reports',
@@ -940,9 +1148,16 @@ class _ReportsPageState extends State<_ReportsPage> {
           else if (snapshot.hasError)
             SliverFillRemaining(
               child: Center(
-                child: FilledButton(
-                  onPressed: widget.onRetry,
-                  child: const Text('Retry'),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('No reports yet.'),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: widget.onRetry,
+                      child: const Text('Retry'),
+                    ),
+                  ],
                 ),
               ),
             )
@@ -1022,13 +1237,7 @@ class _DraftsPageState extends State<_DraftsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(
-                    child: Image.asset(
-                      'assets/xiuta_logo_login.png',
-                      width: 88,
-                      height: 42,
-                    ),
-                  ),
+                  const Center(child: XiuTaPageLogo()),
                   const SizedBox(height: 4),
                   const Text(
                     'Drafts',
@@ -1220,13 +1429,15 @@ class _DraftsPageState extends State<_DraftsPage> {
 
 class _ProfileTab extends StatelessWidget {
   const _ProfileTab({
+    required this.service,
     required this.profile,
-    required this.onOpenProfile,
+    required this.onEditProfile,
     required this.onChangePassword,
     required this.onSignOut,
   });
+  final AccountService service;
   final AccountProfile profile;
-  final VoidCallback onOpenProfile;
+  final VoidCallback onEditProfile;
   final VoidCallback onChangePassword;
   final Future<void> Function() onSignOut;
 
@@ -1234,13 +1445,7 @@ class _ProfileTab extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
     children: [
-      Center(
-        child: Image.asset(
-          'assets/xiuta_logo_login.png',
-          width: 78,
-          height: 38,
-        ),
-      ),
+      Center(child: const XiuTaPageLogo()),
       const SizedBox(height: 2),
       Text(
         'Profile',
@@ -1263,18 +1468,7 @@ class _ProfileTab extends StatelessWidget {
         ),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 23,
-              backgroundColor: Colors.white,
-              child: Text(
-                profile.name.isEmpty ? '?' : profile.name[0].toUpperCase(),
-                style: const TextStyle(
-                  color: XiuTaColors.primaryStrong,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 20,
-                ),
-              ),
-            ),
+            ProfilePhoto(service: service, path: profile.avatarPath, size: 46),
             const SizedBox(width: 11),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1359,6 +1553,11 @@ class _ProfileTab extends StatelessWidget {
               icon: Icons.phone_outlined,
               label: 'Phone Number',
               value: profile.field('phone'),
+            ),
+            _ProfileInfoRow(
+              icon: Icons.home_outlined,
+              label: 'Address',
+              value: profile.field('address'),
               last: true,
             ),
           ],
@@ -1368,7 +1567,7 @@ class _ProfileTab extends StatelessWidget {
       SizedBox(
         height: 40,
         child: FilledButton.icon(
-          onPressed: onOpenProfile,
+          onPressed: onEditProfile,
           icon: const Icon(Icons.edit_outlined, size: 16),
           label: const Text('Edit Profile'),
         ),
